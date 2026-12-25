@@ -220,7 +220,7 @@
                     @if ($report->photos->count())
                         <div>
                             @foreach ($report->photos as $photo)
-                                <img class="photo" src="{{ public_path($photo->photo_path) }}">
+                                <img class="photo" src="{{ pdf_image_path($photo->photo_path) }}">
                             @endforeach
                         </div>
                     @endif

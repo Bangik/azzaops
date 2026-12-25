@@ -649,7 +649,7 @@
                         <div style="margin-top: 5px; clear: both; display: block;">
                             @foreach ($report->photos as $photo)
                                 <div class="photo-wrap">
-                                    <img src="{{ public_path($photo->photo_path) }}" class="photo-img">
+                                    <img src="{{ pdf_image_path($photo->photo_path) }}" class="photo-img">
                                     <div class="photo-caption">
                                         [{{ strtoupper($photo->photo_type->value) }}]
                                         @if ($photo->caption)

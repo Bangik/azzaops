@@ -171,6 +171,28 @@
                     WO:</strong> {{ $workOrders->count() }}</td>
         </tr>
     </table>
+    @php
+        $bankName = $settings['payment_bank_name'] ?? '-';
+        $accountNumber = $settings['payment_account_number'] ?? '-';
+        $accountHolder = ($settings['payment_account_holder'] ?? '') ?: $settings['company_name'];
+        $bankCode = $settings['payment_bank_code'] ?? null;
+    @endphp
+    <table class="summary">
+        <tr>
+            <td style="background: #f4f6f9; color: #414c6e; font-weight: bold; width: 25%;">Metode Pembayaran</td>
+            <td style="background: #f4f6f9; color: #414c6e; font-weight: bold;">
+                {{ $bankName }}@if($bankCode) ({{ $bankCode }})@endif<br>
+                No. Rek: {{ $accountNumber }}<br>
+                A.N. {{ $accountHolder }}
+            </td>
+        </tr>
+        @if(!empty($settings['payment_instructions']))
+            <tr>
+                <td style="background: #f4f6f9; color: #414c6e; font-weight: bold;">Instruksi</td>
+                <td style="background: #f4f6f9; color: #414c6e; font-style: italic;">{{ $settings['payment_instructions'] }}</td>
+            </tr>
+        @endif
+    </table>
     <table class="summary">
         @if(isset($subtotal) && ($discount > 0 || $tax > 0))
             <tr>
@@ -195,8 +217,7 @@
             <td class="right total">Rp {{ number_format($total, 0, ',', '.') }}</td>
         </tr>
     </table>
-    <h3>Rincian Work Order</h3>
-    <table class="items">
+    <h3>Rincian Work Order</h3>    <table class="items">
         <thead>
             <tr>
                 <th>WO / Tanggal</th>
@@ -301,7 +322,7 @@
                     @if ($report->photos->count())
                         <div class="photos-container">
                             @foreach ($report->photos as $photo)
-                                <img class="photo" src="{{ public_path($photo->photo_path) }}">
+                                <img class="photo" src="{{ pdf_image_path($photo->photo_path) }}">
                             @endforeach
                         </div>
                     @endif

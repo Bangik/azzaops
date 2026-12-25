@@ -11,109 +11,117 @@ use Carbon\Carbon;
 
 class PdfService
 {
+    private function withPdfMemory(callable $callback): mixed
+    {
+        // Shared hosting default 128M is too small for dompdf + embedded photos.
+        // Raise per-request, restore after. -1 (unlimited) avoided for safety.
+        $original = ini_get('memory_limit');
+        ini_set('memory_limit', '512M');
+        try {
+            return $callback();
+        } finally {
+            ini_set('memory_limit', $original === false ? '128M' : $original);
+        }
+    }
+
     public function generateInvoicePdf(Invoice $invoice)
     {
-        $invoice->load(['customer', 'workOrder.assignments.technician', 'items', 'issuer', 'financialAccount']);
-        $settings = $this->getCompanySettings();
-        $data = $this->getInvoiceV2Data($invoice, $settings);
+        return $this->withPdfMemory(function () use ($invoice) {
+            $invoice->load(['customer', 'workOrder.assignments.technician', 'items', 'issuer', 'financialAccount']);
+            $settings = $this->getCompanySettings();
+            $data = $this->getInvoiceV2Data($invoice, $settings);
 
-        $pdf = Pdf::loadView('pdf.invoicev2', $data)
-            ->setPaper('a4', 'portrait');
-
-        return $pdf;
+            return Pdf::loadView('pdf.invoicev2', $data)
+                ->setPaper('a4', 'portrait');
+        });
     }
 
     public function generateReceiptPdf(Invoice $invoice)
     {
-        $invoice->load(['customer', 'workOrder.assignments.technician', 'items', 'issuer', 'financialAccount']);
-        $settings = $this->getCompanySettings();
-        $data = $this->getInvoiceV2Data($invoice, $settings, true);
+        return $this->withPdfMemory(function () use ($invoice) {
+            $invoice->load(['customer', 'workOrder.assignments.technician', 'items', 'issuer', 'financialAccount']);
+            $settings = $this->getCompanySettings();
+            $data = $this->getInvoiceV2Data($invoice, $settings, true);
 
-        return Pdf::loadView('pdf.invoicev2', $data)
-            ->setPaper('a4', 'portrait');
+            return Pdf::loadView('pdf.invoicev2', $data)
+                ->setPaper('a4', 'portrait');
+        });
     }
 
     public function generateRabPdf(Rab $rab)
     {
-        $rab->load(['customer', 'workOrder', 'items', 'creator']);
-        $settings = $this->getCompanySettings();
+        return $this->withPdfMemory(function () use ($rab) {
+            $rab->load(['customer', 'workOrder', 'items', 'creator']);
+            $settings = $this->getCompanySettings();
 
-        $pdf = Pdf::loadView('pdf.rab', compact('rab', 'settings'))
-            ->setPaper('a4', 'portrait');
-
-        return $pdf;
+            return Pdf::loadView('pdf.rab', compact('rab', 'settings'))
+                ->setPaper('a4', 'portrait');
+        });
     }
 
     public function generateReportPdf(WorkOrder $workOrder)
     {
-        $workOrder->load(['customer', 'serviceCategory', 'creator', 'assignments.technician', 'reports.technician', 'reports.photos']);
-        $settings = $this->getCompanySettings();
+        return $this->withPdfMemory(function () use ($workOrder) {
+            $workOrder->load(['customer', 'serviceCategory', 'creator', 'assignments.technician', 'reports.technician', 'reports.photos']);
+            $settings = $this->getCompanySettings();
 
-        $pdf = Pdf::loadView('pdf.report_v2', compact('workOrder', 'settings'))
-            ->setPaper('a4', 'portrait');
-
-        return $pdf;
+            return Pdf::loadView('pdf.report_v2', compact('workOrder', 'settings'))
+                ->setPaper('a4', 'portrait');
+        });
     }
 
     public function generateInvoiceReportPdf(WorkOrder $workOrder)
     {
-        $workOrder->load(['customer', 'serviceCategory', 'creator', 'assignments.technician', 'reports.technician', 'reports.photos', 'invoice.items', 'invoice.issuer', 'invoice.financialAccount']);
-        $settings = $this->getCompanySettings();
-        
-        $data = $this->getInvoiceV2Data($workOrder->invoice, $settings);
-        $data['workOrder'] = $workOrder;
-        $data['settings'] = $settings;
+        return $this->withPdfMemory(function () use ($workOrder) {
+            $workOrder->load(['customer', 'serviceCategory', 'creator', 'assignments.technician', 'reports.technician', 'reports.photos', 'invoice.items', 'invoice.issuer', 'invoice.financialAccount']);
+            $settings = $this->getCompanySettings();
 
-        $pdf = Pdf::loadView('pdf.invoice_report_v2', $data)
-            ->setPaper('a4', 'portrait');
+            $data = $this->getInvoiceV2Data($workOrder->invoice, $settings);
+            $data['workOrder'] = $workOrder;
+            $data['settings'] = $settings;
 
-        return $pdf;
+            return Pdf::loadView('pdf.invoice_report_v2', $data)
+                ->setPaper('a4', 'portrait');
+        });
     }
 
     public function generateVendorInvoicePdf($vendor, $workOrders, string $from, string $to)
     {
-        $settings = $this->getCompanySettings();
-        $workOrders->loadMissing(['customer', 'items', 'assignments.technician', 'reports.technician', 'reports.photos']);
+        return $this->withPdfMemory(function () use ($vendor, $workOrders, $from, $to) {
+            $settings = $this->getCompanySettings();
+            $workOrders->loadMissing(['customer', 'items', 'assignments.technician', 'reports.technician', 'reports.photos']);
 
-        return Pdf::loadView('pdf.vendor_invoice', [
-            'vendor' => $vendor,
-            'workOrders' => $workOrders,
-            'from' => Carbon::parse($from),
-            'to' => Carbon::parse($to),
-            'total' => $workOrders->sum(fn($workOrder) => $workOrder->vendor_total),
-            'settings' => $settings,
-        ])->setPaper('a4', 'portrait');
+            return Pdf::loadView('pdf.vendor_invoice', [
+                'vendor' => $vendor,
+                'workOrders' => $workOrders,
+                'from' => Carbon::parse($from),
+                'to' => Carbon::parse($to),
+                'total' => $workOrders->sum(fn($workOrder) => $workOrder->vendor_total),
+                'settings' => $settings,
+            ])->setPaper('a4', 'portrait');
+        });
     }
 
     public function generateCombinedInvoicePdf($workOrders)
     {
-        $settings = $this->getCompanySettings();
-        $workOrders->loadMissing(['customer', 'items', 'assignments.technician', 'reports.technician', 'reports.photos', 'invoice']);
+        return $this->withPdfMemory(function () use ($workOrders) {
+            $settings = $this->getCompanySettings();
+            $workOrders->loadMissing(['customer', 'items', 'assignments.technician', 'reports.technician', 'reports.photos', 'invoice']);
 
-        $subtotal = $workOrders->sum(function($workOrder) {
-            return $workOrder->invoice ? $workOrder->invoice->subtotal : $workOrder->total;
+            $subtotal = $workOrders->sum(fn($workOrder) => $workOrder->invoice ? $workOrder->invoice->subtotal : $workOrder->total);
+            $discount = $workOrders->sum(fn($workOrder) => $workOrder->invoice ? $workOrder->invoice->discount : 0);
+            $tax = $workOrders->sum(fn($workOrder) => $workOrder->invoice ? $workOrder->invoice->tax_amount : 0);
+            $total = $workOrders->sum(fn($workOrder) => $workOrder->invoice ? $workOrder->invoice->total : $workOrder->total);
+
+            return Pdf::loadView('pdf.combined_invoice', [
+                'workOrders' => $workOrders,
+                'subtotal' => $subtotal,
+                'discount' => $discount,
+                'tax' => $tax,
+                'total' => $total,
+                'settings' => $settings,
+            ])->setPaper('a4', 'portrait');
         });
-
-        $discount = $workOrders->sum(function($workOrder) {
-            return $workOrder->invoice ? $workOrder->invoice->discount : 0;
-        });
-
-        $tax = $workOrders->sum(function($workOrder) {
-            return $workOrder->invoice ? $workOrder->invoice->tax_amount : 0;
-        });
-
-        $total = $workOrders->sum(function($workOrder) {
-            return $workOrder->invoice ? $workOrder->invoice->total : $workOrder->total;
-        });
-
-        return Pdf::loadView('pdf.combined_invoice', [
-            'workOrders' => $workOrders,
-            'subtotal' => $subtotal,
-            'discount' => $discount,
-            'tax' => $tax,
-            'total' => $total,
-            'settings' => $settings,
-        ])->setPaper('a4', 'portrait');
     }
 
     private function getCompanySettings(): array

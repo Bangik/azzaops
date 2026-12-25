@@ -221,7 +221,7 @@
             @foreach($report->photos as $photo)
             <div class="photo-wrapper">
                 {{-- In PDF generation we might need to convert public url or absolute path for dompdf --}}
-                <img class="photo-img" src="{{ public_path($photo->photo_path) }}" alt="Foto">
+                <img class="photo-img" src="{{ pdf_image_path($photo->photo_path) }}" alt="Foto">
                 <div class="photo-caption">
                     [{{ strtoupper($photo->photo_type->value) }}]
                     @if($photo->caption)

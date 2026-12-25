@@ -1631,6 +1631,14 @@ Pagination {
 - Solusi untuk satu Customer dengan banyak Work Order (misal 2 cabang/rumah berbeda) yang meminta ditagihkan dalam 1 Invoice saja.
 - Bisa memilih Work Order dari Customer yang berbeda juga jika diperlukan.
 - PDF berisi rincian tagihan tiap WO berserta laporan teknisi dari seluruh Work Order terpilih.
+- Filter Customer pada halaman create menggunakan Select2 (dapat dicari).
+- PDF menampilkan bagian Metode Pembayaran dinamis dari settings: nama bank, kode bank, nomor rekening, atas nama pemilik rekening, dan instruksi pembayaran (jika diisi).
+
+**Optimasi Memori PDF:**
+
+- Semua generate PDF menaikkan `memory_limit` ke 512M selama proses render (di-restore setelahnya) — hosting dengan limit memori rendah tidak lagi OOM.
+- Foto dokumentasi teknisi yang di-embed ke PDF (semua template: invoice v2, laporan, invoice gabungan, invoice vendor) di-resize otomatis menjadi thumbnail JPEG max 400px (helper `pdf_image_path()`), hasil resize di-cache di `storage/app/public/pdf-thumbs/`.
+- Mengurasi drastis penggunaan memori dompdf (foto mentah hingga 5MB/foto → thumbnail puluhan KB) tanpa mengubah kualitas tampilan PDF (foto tampil max 82-100px).
 
 **Invoice PDF & Laporan Pekerjaan (V2):**
 

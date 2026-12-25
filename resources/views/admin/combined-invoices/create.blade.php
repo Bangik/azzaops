@@ -3,6 +3,11 @@
 @section('title', 'Invoice Gabungan')
 @section('page-title', 'Invoice Gabungan')
 
+@push('styles')
+    <link href="{{ asset('vendor/select2/select2.min.css') }}" rel="stylesheet">
+    <link href="{{ asset('vendor/select2/select2-bootstrap-5-theme.min.css') }}" rel="stylesheet">
+@endpush
+
 @section('content')
     <div class="page-header">
         <div>
@@ -96,9 +101,17 @@
 @endsection
 
 @push('scripts')
-<script>
-    $(document).ready(function() {
-        // Handle select all
+    <script src="{{ asset('vendor/select2/select2.min.js') }}"></script>
+    <script>
+        $(document).ready(function() {
+            $('#customer_id').select2({
+                theme: 'bootstrap-5',
+                placeholder: 'Semua Customer',
+                allowClear: true,
+                width: '100%'
+            });
+
+            // Handle select all
         $('#check-all').change(function() {
             $('.wo-check').prop('checked', $(this).prop('checked'));
             toggleDownloadBtn();
