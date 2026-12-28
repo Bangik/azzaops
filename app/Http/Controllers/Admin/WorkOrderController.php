@@ -63,10 +63,15 @@ class WorkOrderController extends Controller
 
     public function store(StoreWorkOrderRequest $request)
     {
-        $workOrder = $this->workOrderService->create(
-            $request->validated(),
-            $request->user()->id
-        );
+        try {
+            $workOrder = $this->workOrderService->create(
+                $request->validated(),
+                $request->user()->id
+            );
+        } catch (\RuntimeException $e) {
+            // Lock nomor WO tidak didapat — server sedang memproses WO lain
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
         return redirect()
             ->route('admin.work-orders.show', $workOrder)
@@ -258,7 +263,11 @@ class WorkOrderController extends Controller
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
         ]);
 
-        $newWorkOrder = $this->workOrderService->continueFromChecking($workOrder, $data, $request->user()->id);
+        try {
+            $newWorkOrder = $this->workOrderService->continueFromChecking($workOrder, $data, $request->user()->id);
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
         return redirect()
             ->route('admin.work-orders.show', $newWorkOrder)
