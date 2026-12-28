@@ -105,4 +105,5 @@ Route::middleware(['auth', 'active', 'role:super_admin,admin,supervisor'])->pref
     });
     Route::get('google-sheet-sync', [GoogleSheetSyncController::class, 'index'])->name('google-sheet-sync.index');
     Route::post('google-sheet-sync', [GoogleSheetSyncController::class, 'sync'])->name('google-sheet-sync.sync');
+    Route::get('google-sheet-sync/export', [GoogleSheetSyncController::class, 'export'])->name('google-sheet-sync.export');
 });

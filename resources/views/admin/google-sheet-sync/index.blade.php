@@ -23,10 +23,11 @@
                 @if(empty(config('services.google.spreadsheet_id')))
                     <div class="alert alert-warning">
                         <i class="bi bi-exclamation-triangle me-1"></i>
-                        <strong>Belum dikonfigurasi!</strong> Set <code>GOOGLE_SPREADSHEET_ID</code> di file <code>.env</code> terlebih dahulu.
+                        <strong>Belum dikonfigurasi!</strong> Set <code>GOOGLE_SPREADSHEET_ID</code> di file <code>.env</code> terlebih dahulu untuk sync ke Google Spreadsheet. <strong>Download Excel tetap bisa digunakan.</strong>
                     </div>
-                @else
-                    <ul class="nav nav-tabs mb-3" id="syncTabs" role="tablist">
+                @endif
+
+                <ul class="nav nav-tabs mb-3" id="syncTabs" role="tablist">
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active" id="wo-tab" data-bs-toggle="tab" data-bs-target="#wo-pane" type="button" role="tab">Work Order</button>
                         </li>
@@ -61,6 +62,12 @@
                                 <button type="submit" class="btn btn-primary">
                                     <i class="bi bi-arrow-repeat me-1"></i>Sync Work Order
                                 </button>
+                                <a href="{{ route('admin.google-sheet-sync.export', ['type' => 'work-orders']) }}"
+                                   class="btn btn-outline-secondary"
+                                   onclick="this.href = this.href.split('?')[0] + '?type=work-orders&start_date=' + (document.getElementById('wo_start_date').value || '') + '&end_date=' + (document.getElementById('wo_end_date').value || '')">
+                                    <i class="bi bi-file-earmark-excel me-1"></i>Download Excel
+                                </a>
+                                <div class="form-text">Download Excel pakai rentang tanggal yang sama, hasilnya identik dengan sync ke sheet.</div>
                             </form>
                         </div>
 
@@ -86,6 +93,11 @@
                                 <button type="submit" class="btn btn-success">
                                     <i class="bi bi-arrow-repeat me-1"></i>Sync Keuangan
                                 </button>
+                                <a href="{{ route('admin.google-sheet-sync.export', ['type' => 'finance']) }}"
+                                   class="btn btn-outline-secondary"
+                                   onclick="this.href = this.href.split('?')[0] + '?type=finance&start_date=' + (document.getElementById('fin_start_date').value || '') + '&end_date=' + (document.getElementById('fin_end_date').value || '')">
+                                    <i class="bi bi-file-earmark-excel me-1"></i>Download Excel
+                                </a>
                             </form>
                         </div>
                         
@@ -111,10 +123,15 @@
                                 <button type="submit" class="btn btn-info text-white">
                                     <i class="bi bi-arrow-repeat me-1"></i>Sync Presensi
                                 </button>
+                                <a href="{{ route('admin.google-sheet-sync.export', ['type' => 'attendance']) }}"
+                                   class="btn btn-outline-secondary"
+                                   onclick="this.href = this.href.split('?')[0] + '?type=attendance&start_date=' + (document.getElementById('att_start_date').value || '') + '&end_date=' + (document.getElementById('att_end_date').value || '')">
+                                    <i class="bi bi-file-earmark-excel me-1"></i>Download Excel
+                                </a>
                             </form>
                         </div>
                     </div>
-                @endif
+                </div>
             </div>
         </div>
 
