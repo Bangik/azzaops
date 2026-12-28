@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -15,6 +16,17 @@ class FcmService
         $path = storage_path(env('FIREBASE_CREDENTIALS', 'app/firebase-service-account.json'));
         if (file_exists($path)) {
             $this->credentials = json_decode(file_get_contents($path), true);
+        }
+    }
+
+    /**
+     * Tampilkan warning ke user (web) saat push notif dilewati.
+     * Aman dipanggil dari console/API — session flash di-skip.
+     */
+    private function flashSkipped(): void
+    {
+        if (!app()->runningInConsole() && session()->isStarted()) {
+            session()->flash('warning', 'Notifikasi push tidak terkirim (koneksi ke server Google tidak tersedia). Data tetap tersimpan.');
         }
     }
 
@@ -64,11 +76,20 @@ class FcmService
             ]
         ];
 
-        $response = Http::timeout(3)
-            ->connectTimeout(2)
-            ->withToken($accessToken)
-            ->acceptJson()
-            ->post($url, $payload);
+        try {
+            $response = Http::timeout(3)
+                ->connectTimeout(2)
+                ->withToken($accessToken)
+                ->acceptJson()
+                ->post($url, $payload);
+        } catch (ConnectionException $e) {
+            // Timeout/koneksi ke Google gagal — jangan ganggu proses utama (WO tetap tersimpan)
+            Log::warning('FCM: gagal kirim push (koneksi ke Google timeout/blocked). Notifikasi dilewati.', [
+                'error' => $e->getMessage(),
+            ]);
+            $this->flashSkipped();
+            return false;
+        }
 
         if ($response->successful()) {
             return true;
@@ -109,51 +130,73 @@ class FcmService
             ]
         ];
 
-        $response = Http::timeout(3)
-            ->connectTimeout(2)
-            ->withToken($accessToken)
-            ->acceptJson()
-            ->post($url, $payload);
+        try {
+            $response = Http::timeout(3)
+                ->connectTimeout(2)
+                ->withToken($accessToken)
+                ->acceptJson()
+                ->post($url, $payload);
+        } catch (ConnectionException $e) {
+            Log::warning('FCM: gagal kirim push ke topic (koneksi timeout/blocked).', [
+                'error' => $e->getMessage(),
+            ]);
+            return false;
+        }
 
         return $response->successful();
     }
 
     private function getAccessToken(): ?string
     {
-        return Cache::remember('fcm_access_token', 3000, function () {
-            if (!$this->credentials) {
-                return null;
-            }
+        $cached = Cache::get('fcm_access_token');
+        if ($cached) {
+            return $cached;
+        }
 
-            $clientEmail = $this->credentials['client_email'];
-            $privateKey = $this->credentials['private_key'];
-            $tokenUri = $this->credentials['token_uri'] ?? 'https://oauth2.googleapis.com/token';
+        $token = $this->fetchAccessToken();
+        if ($token) {
+            Cache::put('fcm_access_token', $token, 3000);
+        }
 
-            $now = time();
-            $header = json_encode(['alg' => 'RS256', 'typ' => 'JWT']);
-            $claimSet = json_encode([
-                'iss' => $clientEmail,
-                'sub' => $clientEmail,
-                'aud' => $tokenUri,
-                'iat' => $now,
-                'exp' => $now + 3600,
-                'scope' => 'https://www.googleapis.com/auth/firebase.messaging'
-            ]);
+        return $token;
+    }
 
-            $base64UrlHeader = $this->base64UrlEncode($header);
-            $base64UrlClaimSet = $this->base64UrlEncode($claimSet);
+    private function fetchAccessToken(): ?string
+    {
+        if (!$this->credentials) {
+            return null;
+        }
 
-            $signatureInput = $base64UrlHeader . '.' . $base64UrlClaimSet;
+        $clientEmail = $this->credentials['client_email'];
+        $privateKey = $this->credentials['private_key'];
+        $tokenUri = $this->credentials['token_uri'] ?? 'https://oauth2.googleapis.com/token';
 
-            $signature = '';
-            if (!openssl_sign($signatureInput, $signature, $privateKey, 'SHA256')) {
-                Log::error('FCM: OpenSSL sign failed.');
-                return null;
-            }
+        $now = time();
+        $header = json_encode(['alg' => 'RS256', 'typ' => 'JWT']);
+        $claimSet = json_encode([
+            'iss' => $clientEmail,
+            'sub' => $clientEmail,
+            'aud' => $tokenUri,
+            'iat' => $now,
+            'exp' => $now + 3600,
+            'scope' => 'https://www.googleapis.com/auth/firebase.messaging'
+        ]);
 
-            $base64UrlSignature = $this->base64UrlEncode($signature);
-            $assertion = $signatureInput . '.' . $base64UrlSignature;
+        $base64UrlHeader = $this->base64UrlEncode($header);
+        $base64UrlClaimSet = $this->base64UrlEncode($claimSet);
 
+        $signatureInput = $base64UrlHeader . '.' . $base64UrlClaimSet;
+
+        $signature = '';
+        if (!openssl_sign($signatureInput, $signature, $privateKey, 'SHA256')) {
+            Log::error('FCM: OpenSSL sign failed.');
+            return null;
+        }
+
+        $base64UrlSignature = $this->base64UrlEncode($signature);
+        $assertion = $signatureInput . '.' . $base64UrlSignature;
+
+        try {
             $response = Http::timeout(3)
                 ->connectTimeout(2)
                 ->asForm()
@@ -161,14 +204,19 @@ class FcmService
                     'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
                     'assertion' => $assertion
                 ]);
-
-            if ($response->successful()) {
-                return $response->json('access_token');
-            }
-
-            Log::error('FCM Token Retrieve Error: ' . $response->body());
+        } catch (ConnectionException $e) {
+            Log::warning('FCM: gagal ambil access token (koneksi ke Google timeout/blocked).', [
+                'error' => $e->getMessage(),
+            ]);
             return null;
-        });
+        }
+
+        if ($response->successful()) {
+            return $response->json('access_token');
+        }
+
+        Log::error('FCM Token Retrieve Error: ' . $response->body());
+        return null;
     }
 
     private function base64UrlEncode(string $data): string

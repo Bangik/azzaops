@@ -184,11 +184,20 @@ class SyncWorkOrdersToSheet extends Command
         $this->info("Total: {$workOrders->count()} work orders");
         $this->info('Membuat sheet jika belum ada...');
 
-        $sheetService->ensureSheetExists($spreadsheetId, $sheetName);
+        try {
+            $sheetService->ensureSheetExists($spreadsheetId, $sheetName);
 
-        $this->info('Mengirim data ke Google Spreadsheet...');
+            $this->info('Mengirim data ke Google Spreadsheet...');
 
-        $count = $sheetService->syncSheet($spreadsheetId, $sheetName, $headers, $rows);
+            $count = $sheetService->syncSheet($spreadsheetId, $sheetName, $headers, $rows);
+        } catch (\Exception $e) {
+            $this->error('Sync ke Google Spreadsheet gagal: koneksi ke server Google tidak dapat dijangkau (timeout atau diblokir oleh jaringan hosting). Silakan coba lagi nanti.');
+            $this->line('Detail teknis: ' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error('Sync Work Orders ke Google Sheet gagal', [
+                'exception' => $e,
+            ]);
+            return self::FAILURE;
+        }
 
         $this->info("Selesai! {$count} baris data berhasil disync.");
 
